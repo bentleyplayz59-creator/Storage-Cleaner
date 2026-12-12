@@ -138,23 +138,6 @@ Storage Cleaner could have been designed to automate taps through Android settin
 
 **Your device. Your decision. Your control.**
 
-## License and permitted use
-
-Storage Cleaner is distributed under the **Storage Cleaner Proprietary License** included in the [LICENSE](LICENSE) file.
-
-By downloading, installing, or using Storage Cleaner, you are granted a limited, personal, non-exclusive, non-transferable license to use the app for its intended purpose. You may not claim the app, its branding, or its original work as your own.
-
-Unless you receive prior written permission from the copyright holder, you may not:
-
-- Rebrand the app, remove its attribution, or present it as your own product.
-- Redistribute, sell, sublicense, or publish modified or unmodified copies of the app.
-- Modify, adapt, or create derivative versions of the app.
-- Claim authorship or ownership of the original app, its code, name, branding, or design.
-
-The source code is published for transparency and inspection. Public visibility of the code does not grant permission to copy, modify, redistribute, or rebrand the project. All rights not expressly granted in the license are reserved by the copyright holder.
-
-For permission beyond the terms above, contact the project owner before using or distributing the work.
-
 ---
 
 <p align="center">
