@@ -1,22 +1,29 @@
 package com.bentleyplayz.storagecleaner;
 
 import android.app.Activity;
+import android.app.AppOpsManager;
+import android.app.usage.StorageStats;
+import android.app.usage.StorageStatsManager;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
-import android.net.Uri;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
+import android.os.UserHandle;
+import android.os.storage.StorageManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -24,37 +31,51 @@ import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private final List<ApplicationInfo> apps = new ArrayList<>();
-    private LinearLayout appList;
-    private EditText searchBox;
-    private TextView countLabel;
+    private static final int TOP_LIMIT = 10;
     private PackageManager pm;
+    private LinearLayout resultsList;
+    private TextView statusText;
+    private TextView countText;
+    private Button refreshButton;
+
+    private static class CacheApp {
+        final ApplicationInfo info;
+        final String label;
+        final long cacheBytes;
+
+        CacheApp(ApplicationInfo info, String label, long cacheBytes) {
+            this.info = info;
+            this.label = label;
+            this.cacheBytes = cacheBytes;
+        }
+    }
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private TextView text(String value, int size, boolean bold) {
-        TextView v = new TextView(this);
-        v.setText(value);
-        v.setTextSize(size);
-        v.setTextColor(0xFF17212B);
-        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return v;
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(0xFF17212B);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
     }
 
     private Button button(String label) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        return b;
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        return button;
     }
 
-    @Override public void onCreate(Bundle state) {
+    @Override
+    public void onCreate(Bundle state) {
         super.onCreate(state);
         pm = getPackageManager();
         buildScreen();
-        loadApps();
+        refreshCacheRankings();
     }
 
     private void buildScreen() {
@@ -64,128 +85,223 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(0xFFF4F7FA);
 
         root.addView(text("Storage Cleaner", 27, true));
-        TextView intro = text("Find an app, open its Android storage screen, and clear its cache yourself.", 14, false);
+
+        TextView intro = text("See which apps are using the most cache. Only the top 10 are shown.", 14, false);
         intro.setTextColor(0xFF526170);
         LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
         introParams.topMargin = dp(6);
         root.addView(intro, introParams);
 
-        Button systemButton = button("Open Android storage settings");
-        LinearLayout.LayoutParams systemParams = new LinearLayout.LayoutParams(-1, -2);
-        systemParams.topMargin = dp(14);
-        root.addView(systemButton, systemParams);
-        systemButton.setOnClickListener(v -> {
-            Intent i = new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS);
-            if (i.resolveActivity(pm) == null) i = new Intent(Settings.ACTION_SETTINGS);
-            startActivity(i);
-        });
+        Button accessButton = button("Grant Usage access");
+        LinearLayout.LayoutParams accessParams = new LinearLayout.LayoutParams(-1, -2);
+        accessParams.topMargin = dp(12);
+        root.addView(accessButton, accessParams);
+        accessButton.setOnClickListener(v -> openUsageAccessSettings());
 
-        TextView note = text("For an individual app: choose it below, then use Storage on its App info screen. Tap Clear cache only. Do not tap Clear data unless you intend to reset that app.", 13, false);
-        note.setTextColor(0xFF526170);
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
-        noteParams.topMargin = dp(10);
-        root.addView(note, noteParams);
+        refreshButton = button("Refresh cache rankings");
+        LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(-1, -2);
+        refreshParams.topMargin = dp(6);
+        root.addView(refreshButton, refreshParams);
+        refreshButton.setOnClickListener(v -> refreshCacheRankings());
 
-        searchBox = new EditText(this);
-        searchBox.setSingleLine(true);
-        searchBox.setHint("Search installed apps");
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, -2);
-        searchParams.topMargin = dp(14);
-        root.addView(searchBox, searchParams);
-        searchBox.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            public void onTextChanged(CharSequence s, int start, int before, int count) { renderApps(s.toString()); }
-            public void afterTextChanged(android.text.Editable e) {}
-        });
+        statusText = text("Checking Android access…", 13, false);
+        statusText.setTextColor(0xFF526170);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = dp(12);
+        root.addView(statusText, statusParams);
 
-        countLabel = text("Installed apps", 14, true);
+        countText = text("", 14, true);
         LinearLayout.LayoutParams countParams = new LinearLayout.LayoutParams(-1, -2);
-        countParams.topMargin = dp(12);
-        root.addView(countLabel, countParams);
+        countParams.topMargin = dp(10);
+        root.addView(countText, countParams);
 
         ScrollView scroll = new ScrollView(this);
-        appList = new LinearLayout(this);
-        appList.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(appList);
+        resultsList = new LinearLayout(this);
+        resultsList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(resultsList);
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         scrollParams.topMargin = dp(8);
         root.addView(scroll, scrollParams);
+
+        TextView footer = text("Select an app to open its Android App info page, then choose Storage → Clear cache. Android does not let this app clear another app’s cache automatically. Do not choose Clear data unless you intend to reset that app.", 12, false);
+        footer.setTextColor(0xFF526170);
+        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
+        footerParams.topMargin = dp(8);
+        root.addView(footer, footerParams);
+
         setContentView(root);
     }
 
-    private void loadApps() {
-        apps.clear();
-        try { apps.addAll(pm.getInstalledApplications(PackageManager.GET_META_DATA)); } catch (Exception ignored) {}
-        Collections.sort(apps, new Comparator<ApplicationInfo>() {
-            @Override public int compare(ApplicationInfo a, ApplicationInfo b) {
-                return pm.getApplicationLabel(a).toString().compareToIgnoreCase(pm.getApplicationLabel(b).toString());
-            }
-        });
-        renderApps(searchBox == null ? "" : searchBox.getText().toString());
+    private boolean hasUsageAccess() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+        AppOpsManager appOps = (AppOpsManager) getSystemService(APP_OPS_SERVICE);
+        if (appOps == null) return false;
+        int mode;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            mode = appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(), getPackageName());
+        } else {
+            mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    Process.myUid(), getPackageName());
+        }
+        return mode == AppOpsManager.MODE_ALLOWED;
     }
 
-    private void renderApps(String query) {
-        if (appList == null) return;
-        appList.removeAllViews();
-        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        int shown = 0;
-        for (ApplicationInfo info : apps) {
-            String label;
-            try { label = pm.getApplicationLabel(info).toString(); } catch (Exception e) { label = info.packageName; }
-            if (!label.toLowerCase(Locale.ROOT).contains(q) && !info.packageName.toLowerCase(Locale.ROOT).contains(q)) continue;
-            if (info.packageName.equals(getPackageName())) continue;
-            shown++;
-
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(8), dp(8), dp(8));
-            row.setBackgroundColor(0xFFFFFFFF);
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-            rowParams.bottomMargin = dp(7);
-            appList.addView(row, rowParams);
-
-            ImageView icon = new ImageView(this);
-            try { icon.setImageDrawable(pm.getApplicationIcon(info)); } catch (Exception ignored) {}
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-            iconParams.rightMargin = dp(10);
-            row.addView(icon, iconParams);
-
-            LinearLayout details = new LinearLayout(this);
-            details.setOrientation(LinearLayout.VERTICAL);
-            details.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
-            details.addView(text(label, 15, true));
-            TextView pkg = text(info.packageName, 10, false);
-            pkg.setTextColor(0xFF667481);
-            details.addView(pkg);
-            row.addView(details);
-
-            Button open = button("Open");
-            row.addView(open);
-            View.OnClickListener click = v -> openAppDetails(info.packageName);
-            open.setOnClickListener(click);
-            row.setOnClickListener(click);
+    private void openUsageAccessSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+        } catch (Exception e) {
+            Toast.makeText(this, "Android could not open Usage access settings.", Toast.LENGTH_LONG).show();
         }
-        countLabel.setText(shown + " apps shown · select Open to view Android storage controls");
-        if (shown == 0) {
-            TextView empty = text("No matching apps.", 14, false);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (resultsList != null) refreshCacheRankings();
+    }
+
+    private void refreshCacheRankings() {
+        if (resultsList == null) return;
+        resultsList.removeAllViews();
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            statusText.setText("Cache-size ranking requires Android 8.0 or newer.");
+            countText.setText("");
+            return;
+        }
+
+        if (!hasUsageAccess()) {
+            statusText.setText("Usage access is required to read app cache sizes. Tap “Grant Usage access”, enable Storage Cleaner, then return here.");
+            countText.setText("No cache rankings available yet.");
+            TextView empty = text("Android protects app storage information. The app will not guess cache sizes.", 14, false);
             empty.setPadding(dp(8), dp(14), dp(8), dp(14));
-            appList.addView(empty);
+            resultsList.addView(empty);
+            return;
         }
+
+        statusText.setText("Scanning app cache sizes…");
+        refreshButton.setEnabled(false);
+
+        StorageStatsManager statsManager = (StorageStatsManager) getSystemService(STORAGE_STATS_SERVICE);
+        List<CacheApp> ranked = new ArrayList<>();
+
+        if (statsManager != null) {
+            List<ApplicationInfo> installed;
+            try {
+                installed = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+            } catch (Exception e) {
+                installed = Collections.emptyList();
+            }
+
+            for (ApplicationInfo info : installed) {
+                if (info.packageName.equals(getPackageName())) continue;
+                Intent launchIntent = pm.getLaunchIntentForPackage(info.packageName);
+                if (launchIntent == null) continue;
+
+                try {
+                    StorageStats stats = statsManager.queryStatsForPackage(
+                            StorageManager.UUID_DEFAULT,
+                            info.packageName,
+                            UserHandle.getUserHandleForUid(info.uid));
+                    long cacheBytes = stats.getCacheBytes();
+                    if (cacheBytes <= 0) continue;
+
+                    String label;
+                    try {
+                        label = pm.getApplicationLabel(info).toString();
+                    } catch (Exception e) {
+                        label = info.packageName;
+                    }
+                    ranked.add(new CacheApp(info, label, cacheBytes));
+                } catch (Exception ignored) {
+                    // Android may deny or hide individual package statistics.
+                }
+            }
+        }
+
+        Collections.sort(ranked, new Comparator<CacheApp>() {
+            @Override
+            public int compare(CacheApp a, CacheApp b) {
+                return Long.compare(b.cacheBytes, a.cacheBytes);
+            }
+        });
+
+        int total = ranked.size();
+        int shown = Math.min(TOP_LIMIT, total);
+        for (int i = 0; i < shown; i++) {
+            addCacheRow(ranked.get(i), i + 1);
+        }
+
+        statusText.setText("Ranked by cache size · largest first");
+        countText.setText(total == 0
+                ? "No measurable app cache found."
+                : "Top " + shown + " apps · " + total + " apps with measurable cache");
+
+        if (shown == 0) {
+            TextView empty = text("No cache data was returned. Check that Usage access is enabled for Storage Cleaner, then refresh.", 14, false);
+            empty.setPadding(dp(8), dp(14), dp(8), dp(14));
+            resultsList.addView(empty);
+        }
+        refreshButton.setEnabled(true);
+    }
+
+    private void addCacheRow(CacheApp app, int rank) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(8), dp(10));
+        row.setBackgroundColor(0xFFFFFFFF);
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(8);
+        resultsList.addView(row, rowParams);
+
+        ImageView icon = new ImageView(this);
+        try {
+            Drawable drawable = pm.getApplicationIcon(app.info);
+            icon.setImageDrawable(drawable);
+        } catch (Exception ignored) {
+        }
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        iconParams.rightMargin = dp(10);
+        row.addView(icon, iconParams);
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+        details.addView(text(rank + ". " + app.label, 15, true));
+        TextView size = text(formatBytes(app.cacheBytes) + " cache", 13, false);
+        size.setTextColor(0xFF176B45);
+        details.addView(size);
+        row.addView(details);
+
+        Button open = button("Open");
+        row.addView(open);
+        View.OnClickListener click = v -> openAppDetails(app.info.packageName);
+        open.setOnClickListener(click);
+        row.setOnClickListener(click);
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double value = bytes;
+        String[] units = {"KB", "MB", "GB", "TB"};
+        int unit = -1;
+        do {
+            value /= 1024.0;
+            unit++;
+        } while (value >= 1024 && unit < units.length - 1);
+        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit]);
     }
 
     private void openAppDetails(String packageName) {
         try {
-            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-            i.setData(Uri.parse("package:" + packageName));
-            startActivity(i);
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(android.net.Uri.parse("package:" + packageName));
+            startActivity(intent);
         } catch (Exception e) {
             Toast.makeText(this, "Android could not open App info for this app.", Toast.LENGTH_LONG).show();
         }
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        if (pm != null && appList != null) loadApps();
     }
 }

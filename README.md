@@ -1,26 +1,25 @@
 # Storage Cleaner
 
-A lightweight Android helper for finding installed apps and opening their Android App info screens so you can clear cache manually.
+An Android helper that ranks apps by their measured cache usage and shows only the 10 largest cache users.
 
 ## What it does
 
-- Lists installed apps and supports searching by app name and package.
-- Opens the selected app's Android App info screen.
-- Provides a shortcut to Android storage settings.
-- Explains the difference between Clear cache and Clear data.
+- Requests Android Usage access so it can read per-app storage statistics.
+- Measures cache bytes using Android's StorageStatsManager API.
+- Sorts apps from highest cache usage to lowest and displays only the top 10 apps with measurable cache.
+- Opens the selected app's Android App info screen so you can clear its cache manually.
+- Provides a refresh action to update the ranking.
+
+## Required Android access
+
+On Android 8.0 and newer, enable **Usage access** for Storage Cleaner when prompted by the app. Android protects per-app storage statistics, so cache rankings are unavailable until this special access is granted.
+
+Apps for which Android does not return storage statistics are skipped. The list is not a complete installed-app directory; it is a top-cache ranking.
 
 ## Important Android limitation
 
-Android does not provide ordinary apps with unrestricted permission to clear another app's cache. This app does not claim to clean caches itself. You review the system screen and choose Clear cache manually. Do not choose Clear data unless you intend to reset that app.
+Android does not allow ordinary apps to silently clear another app's cache. Storage Cleaner only measures cache usage and opens Android's App info page. Choose Storage, then Clear cache. Do not choose Clear data unless you intend to reset that app.
 
-The installed-app list uses QUERY_ALL_PACKAGES because its core purpose is to show installed apps. This build is intended for sideloaded APK distribution; Google Play has additional restrictions for this permission.
+## Build and signing
 
-## Build
-
-GitHub Actions builds a signed release APK on every push to main and on manual workflow dispatch. Version tags beginning with v also publish a GitHub Release.
-
-The signing keystore and passwords are stored as GitHub Actions repository secrets. They are not committed to this repository.
-
-## Download
-
-Open the repository's Actions tab, select the latest successful Android APK run, and download the Storage-Cleaner-APK artifact.
+GitHub Actions builds a signed release APK. The signing keystore and passwords are stored as GitHub Actions repository secrets and are not committed to this repository.
