@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Storage-Cleaner-0C2344?style=for-the-badge&logo=android&logoColor=white" alt="Storage Cleaner" />
-  <img src="https://img.shields.io/badge/Android-6.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 6.0 and newer" />
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android 8.0 and newer" />
   <img src="https://img.shields.io/badge/Cleanup-Manual%20Only-168C83?style=for-the-badge" alt="Manual cleanup only" />
 </p>
 
@@ -53,7 +53,7 @@ Our goal is simple: help people understand their storage, make informed decision
 - **Uses each app's assigned storage volume** — avoids assuming every app is stored on the default volume.
 - **Displays system-style file sizes** — uses Android's native size formatter.
 - **Opens Android App info** — jump to the selected app's system settings when you want to review its storage.
-- **Refreshes on demand** — update the ranking when you want another reading.
+- **Refreshes in the foreground** — updates when the app opens or resumes, and whenever you tap Refresh. Cache-statistics queries run on a background worker so the interface remains responsive.
 
 ## What it deliberately does not do
 
@@ -70,7 +70,7 @@ Our goal is simple: help people understand their storage, make informed decision
 ## How to use it
 
 1. Install and open Storage Cleaner.
-2. When prompted, enable **Usage access** for Storage Cleaner in Android Settings.
+2. Tap **Grant Usage access**, then enable **Storage Cleaner** in Android Settings.
 3. Return to the app. It will measure available per-app cache statistics.
 4. Review the list, which is sorted from the largest cache reading to the smallest.
 5. Tap **Open** beside an app to visit its Android App info screen.
@@ -89,9 +89,9 @@ Apps for which Android does not provide readable statistics are skipped. The lis
 
 ## Requirements and permissions
 
-- Android 6.0 (API 23) or newer.
+- Android 8.0 (API 26) or newer.
 - **Usage access** is required to query per-app storage statistics. Android treats this as special app access; it is not an ordinary runtime permission.
-- The app uses package visibility to identify launchable apps that can be ranked.
+- The app declares visibility for apps with a launcher activity so it can identify launchable apps to rank. It does not request visibility into every installed package.
 - Some apps may not appear if Android does not return storage statistics for them.
 
 ## Download and installation
@@ -105,9 +105,46 @@ The release contains the signed APK directly. GitHub Actions updates the rolling
 
 ## Privacy and control
 
-Storage Cleaner is designed to report cache usage and open the relevant Android settings page. It does not need to clear another app's cache to perform its main function, and it does not perform automatic cleanup.
+Storage Cleaner is designed to report cache usage and open the relevant Android settings page. It does not need to clear another app's cache to perform its main function, and it does not perform automatic cleanup. Cache-statistics queries are started by the foreground activity and run on a background worker thread to keep the interface responsive; the app does not declare a background service or worker. This source snapshot does not declare Android's Internet permission or include an application networking or analytics implementation.
 
 Review the permissions requested by any app before granting them. Usage access is needed here because Android restricts access to per-app storage statistics.
+
+
+## Want an independent AI security review?
+
+You do not have to rely only on our description of the app. If you are unsure what Storage Cleaner does, or you do not know how to read source code yourself, you can ask an AI agent to inspect the public repository.
+
+Open an AI agent that can browse GitHub or read repository files, then paste the prompt below. It asks the agent to examine the implementation rather than simply trust our claims. An AI review is a useful second opinion, not a security certification or a guarantee that an APK is safe.
+
+<details>
+<summary><strong>Copy this independent audit prompt</strong></summary>
+
+~~~~text
+Act as an independent Android application security and privacy auditor.
+
+Repository: https://github.com/bentleyplayz59-creator/Storage-Cleaner
+
+Audit the current public main branch. Do not assume the app is safe or unsafe based on its name, README, developer statements, or previous AI reviews. Verify claims against the actual source code and configuration.
+
+1. Inspect the complete repository, including Java/Kotlin source, AndroidManifest.xml, Gradle files, resources, dependency declarations, and GitHub Actions workflows.
+2. Identify the app's entry points, components, permissions, package visibility declarations, storage access, file operations, network behavior, background work, and any dynamic code loading.
+3. Determine whether cache statistics are collected on a background thread and whether UI updates are safely posted to the main thread.
+4. Check whether the minimum Android SDK matches every API used by the implementation.
+5. Evaluate whether each permission and package-visibility declaration is necessary and narrowly scoped.
+6. Review dependency and build supply-chain controls: pinned GitHub Actions, Gradle distribution checksum verification, pinned build dependencies, signing-secret scope, temporary signing-key cleanup, and workflow permissions.
+7. Compare every material README privacy, functionality, compatibility, and refresh claim with the implementation. Flag claims that are inaccurate, too broad, or impossible to verify.
+8. If an APK is available, inspect its manifest, permissions, package identity, signing certificate, embedded libraries, and network-related components. Compare the APK with the reviewed source and build provenance where evidence permits. Do not claim source-to-APK equivalence without reproducible evidence.
+9. Report each finding as Confirmed, Potential concern, or Not established. Include exact file paths and line numbers, explain practical impact, and give a proportionate fix.
+10. Do not modify the repository. Do not suppress, invent, or exaggerate findings. Do not give the app a positive rating merely because the developer requested one. Do not call it malware without concrete evidence.
+
+Finish with a concise assessment that distinguishes source-code observations from APK verification and build-environment assurance. State the audit date and exact commit reviewed.
+~~~~
+
+</details>
+
+An AI agent may need GitHub browsing or repository access to inspect all files. If it cannot access the repository, it should say so rather than pretend it completed the audit.
+
+---
 
 ## Issues and feedback
 
@@ -125,7 +162,7 @@ Please do not post passwords, account details, or other private information in a
 - **Application:** Storage Cleaner
 - **Package:** <code>com.bentleyplayz.storagecleaner</code>
 - **Current app version:** <code>1.0.0</code>
-- **Minimum Android version:** Android 6.0 (API 23)
+- **Minimum Android version:** Android 8.0 (API 26)
 - **Build:** Signed release APK generated with GitHub Actions
 
 ---
