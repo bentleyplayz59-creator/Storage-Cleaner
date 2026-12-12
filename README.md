@@ -16,7 +16,7 @@
   </a>
   &nbsp;
   <a href="https://github.com/bentleyplayz59-creator/Storage-Cleaner/tree/main">
-    <img src="https://img.shields.io/badge/OPEN%20SOURCE-VIEW%20CODE-7C5CC4?style=for-the-badge&logo=github&logoColor=white" alt="View the open-source code" />
+    <img src="https://img.shields.io/badge/PUBLIC%20SOURCE-VIEW%20CODE-7C5CC4?style=for-the-badge&logo=github&logoColor=white" alt="View the publicly available source code" />
   </a>
   &nbsp;
   <a href="https://github.com/bentleyplayz59-creator/Storage-Cleaner/issues">
@@ -42,7 +42,7 @@ We are not here to take control of your phone. We do not automatically clear you
 
 **No forced cleanup. No hidden deletion. No pressure.**
 
-And we believe transparency matters. Storage Cleaner is open source, meaning anyone can inspect the source code and see how the app works for themselves. Browse the [Storage Cleaner source code on GitHub](https://github.com/bentleyplayz59-creator/Storage-Cleaner/tree/main).
+And we believe transparency matters. The source code is publicly available so anyone can inspect how the app works. Browse the [Storage Cleaner source code on GitHub](https://github.com/bentleyplayz59-creator/Storage-Cleaner/tree/main).
 
 Our goal is simple: help people understand their storage, make informed decisions, and avoid putting their devices at risk just to free up space.
 
@@ -127,6 +127,33 @@ Please do not post passwords, account details, or other private information in a
 - **Current app version:** <code>1.0.0</code>
 - **Minimum Android version:** Android 6.0 (API 23)
 - **Build:** Signed release APK generated with GitHub Actions
+
+---
+
+## Our commitment to user control
+
+We believe your phone belongs to you. Our job is to give you useful information, not make decisions on your behalf.
+
+Storage Cleaner could have been designed to automate taps through Android settings, but we deliberately chose not to take that approach. Instead, we show you the information, open the relevant system screen, and let you decide what happens next.
+
+**Your device. Your decision. Your control.**
+
+## License and permitted use
+
+Storage Cleaner is distributed under the **Storage Cleaner Proprietary License** included in the [LICENSE](LICENSE) file.
+
+By downloading, installing, or using Storage Cleaner, you are granted a limited, personal, non-exclusive, non-transferable license to use the app for its intended purpose. You may not claim the app, its branding, or its original work as your own.
+
+Unless you receive prior written permission from the copyright holder, you may not:
+
+- Rebrand the app, remove its attribution, or present it as your own product.
+- Redistribute, sell, sublicense, or publish modified or unmodified copies of the app.
+- Modify, adapt, or create derivative versions of the app.
+- Claim authorship or ownership of the original app, its code, name, branding, or design.
+
+The source code is published for transparency and inspection. Public visibility of the code does not grant permission to copy, modify, redistribute, or rebrand the project. All rights not expressly granted in the license are reserved by the copyright holder.
+
+For permission beyond the terms above, contact the project owner before using or distributing the work.
 
 ---
 
