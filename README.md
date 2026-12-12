@@ -15,6 +15,10 @@
     <img src="https://img.shields.io/badge/BUILD-GITHUB%20ACTIONS-355F83?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions build workflow" />
   </a>
   &nbsp;
+  <a href="https://github.com/bentleyplayz59-creator/Storage-Cleaner/tree/main">
+    <img src="https://img.shields.io/badge/OPEN%20SOURCE-VIEW%20CODE-7C5CC4?style=for-the-badge&logo=github&logoColor=white" alt="View the open-source code" />
+  </a>
+  &nbsp;
   <a href="https://github.com/bentleyplayz59-creator/Storage-Cleaner/issues">
     <img src="https://img.shields.io/badge/REPORT-AN%20ISSUE-6B7280?style=for-the-badge" alt="Report an issue" />
   </a>
@@ -26,17 +30,21 @@
 
 ---
 
-## A cleaner approach to storage
+## A safer, more transparent approach to storage
 
-Are you tired of seeing cleaning apps make big promises, flood the screen with pop-ups, or pressure people into tapping a one-button “fix everything” tool?
+Are you tired of seeing cleaning apps promise to make your phone faster, only to bombard you with pop-ups, misleading warnings, and questionable features? Some apps may even put your device and personal information at risk through malware or deceptive practices.
+
+We especially want to help protect the people who matter to you—parents, grandparents, and loved ones who might unknowingly install an unsafe app just because they need more storage space.
 
 **Storage Cleaner takes a different approach.**
 
-It does not pretend to be a magic phone optimizer. It does not automatically clean your device, silently remove files, or make storage changes for you. It checks which apps are using the most cache, sorts the results, and gives you a direct way to open Android's App info screen.
+We are not here to take control of your phone. We do not automatically clear your storage, silently delete files, change your settings, or run background cleanup operations. We simply show you which apps are using the most cache and let you decide what, if anything, you want to clear.
 
-**We show you the information. You decide what happens next.**
+**No forced cleanup. No hidden deletion. No pressure.**
 
-This straightforward approach can also make storage easier to understand for parents, grandparents, and anyone who wants a simple view of which apps are building up temporary files—without handing control to an automated cleaner.
+And we believe transparency matters. Storage Cleaner is open source, meaning anyone can inspect the source code and see how the app works for themselves. Browse the [Storage Cleaner source code on GitHub](https://github.com/bentleyplayz59-creator/Storage-Cleaner/tree/main).
+
+Our goal is simple: help people understand their storage, make informed decisions, and avoid putting their devices at risk just to free up space.
 
 ## What it does
 
