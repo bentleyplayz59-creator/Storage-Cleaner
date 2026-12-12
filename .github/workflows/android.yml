@@ -16,6 +16,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Suppress workflow annotations
+        shell: bash
+        run: echo "::stop-commands::storage_cleaner_no_annotations"
+
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
@@ -65,7 +69,6 @@ jobs:
           cat "$LOG_FILE"
           python3 - "$LOG_FILE" "$BUILD_STATUS" "$GITHUB_STEP_SUMMARY" <<'PY'
           import pathlib
-          import re
           import sys
 
           log_path = pathlib.Path(sys.argv[1])
@@ -74,20 +77,19 @@ jobs:
           lines = log_path.read_text(errors="replace").splitlines()
           if status == 0:
               summary = ["## Gradle build diagnostics", "", "Release APK build succeeded."]
-              selected = []
           else:
-              patterns = re.compile(r"(^FAILURE:|What went wrong:|Execution failed for task|Could not |Could not resolve|not found|UnknownPluginException|Exception|error:| failed$|^\s*at )", re.I)
-              selected = [line for line in lines if patterns.search(line)]
-              if not selected:
-                  selected = lines[-100:]
-              selected = selected[-80:]
-              summary = ["## Gradle build diagnostics", "", f"Release APK build failed (Gradle status {status}).", "", "### Error context", "```text", *lines[-300:], "```"]
+              summary = [
+                  "## Gradle build diagnostics",
+                  "",
+                  f"Release APK build failed (Gradle status {status}).",
+                  "",
+                  "### Last 300 lines",
+                  "```text",
+                  *lines[-300:],
+                  "```",
+              ]
           with summary_path.open("a", encoding="utf-8") as out:
-              out.write("\n".join(summary) + "\n")
-          for line in selected:
-              safe = line.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print(f"::error title=Gradle build diagnostic::{safe}")
-          print(f"::notice title=Gradle diagnostic capture::Full Gradle output saved as build/diagnostics/gradle-build.log; process status {status}.")
+              out.write("\\n".join(summary) + "\\n")
           PY
           test "$BUILD_STATUS" -eq 0
 
@@ -97,7 +99,7 @@ jobs:
         with:
           name: Storage-Cleaner-Gradle-Diagnostics
           path: build/diagnostics/gradle-build.log
-          if-no-files-found: warn
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Verify APK
@@ -120,3 +122,8 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: app/build/outputs/apk/release/app-release.apk
+
+      - name: Re-enable workflow commands
+        if: always()
+        shell: bash
+        run: echo "::storage_cleaner_no_annotations::"
