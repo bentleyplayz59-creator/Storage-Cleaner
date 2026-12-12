@@ -99,13 +99,13 @@ Apps for which Android does not provide readable statistics are skipped. The lis
 1. Open the [latest release](https://github.com/bentleyplayz59-creator/Storage-Cleaner/releases/latest).
 2. Download <code>app-release.apk</code>.
 3. Install the APK on your Android device. Android may ask you to allow installation from the source you used.
-4. Open Storage Cleaner and grant Usage access when prompted.
+4. Open Storage Cleaner, tap **Grant Usage access**, and enable it in Android Settings if you have not already done so.
 
 The release contains the signed APK directly. GitHub Actions updates the rolling **Latest APK** release after each successful push to the main branch. Version tags beginning with <code>v</code> also create separate versioned releases.
 
 ## Privacy and control
 
-Storage Cleaner is designed to report cache usage and open the relevant Android settings page. It does not need to clear another app's cache to perform its main function, and it does not perform automatic cleanup. Cache-statistics queries are started by the foreground activity and run on a background worker thread to keep the interface responsive; the app does not declare a background service or worker. This source snapshot does not declare Android's Internet permission or include an application networking or analytics implementation.
+Storage Cleaner is designed to report cache usage and open the relevant Android settings page. It does not need to clear another app's cache to perform its main function, and it does not perform automatic cleanup. Cache-statistics queries are started by the foreground activity and run on a background worker thread to keep the interface responsive; the app does not declare a background service, scheduled job, or persistent background worker. This source snapshot does not declare Android's Internet permission or include an application networking or analytics implementation.
 
 Review the permissions requested by any app before granting them. Usage access is needed here because Android restricts access to per-app storage statistics.
 
