@@ -24,6 +24,11 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -38,6 +43,9 @@ public class MainActivity extends Activity {
     private TextView statusText;
     private TextView countText;
     private Button refreshButton;
+    private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private int scanGeneration = 0;
 
     private static class CacheApp {
         final ApplicationInfo info;
@@ -76,7 +84,6 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         pm = getPackageManager();
         buildScreen();
-        refreshCacheRankings();
     }
 
     private void buildScreen() {
@@ -162,6 +169,13 @@ public class MainActivity extends Activity {
         if (resultsList != null) refreshCacheRankings();
     }
 
+    @Override
+    protected void onDestroy() {
+        scanGeneration++;
+        scanExecutor.shutdownNow();
+        super.onDestroy();
+    }
+
     private void refreshCacheRankings() {
         if (resultsList == null) return;
         resultsList.removeAllViews();
@@ -178,58 +192,96 @@ public class MainActivity extends Activity {
             TextView empty = text("Android protects app storage information. The app will not guess cache sizes.", 14, false);
             empty.setPadding(dp(8), dp(14), dp(8), dp(14));
             resultsList.addView(empty);
+            refreshButton.setEnabled(true);
             return;
         }
 
-        statusText.setText("Scanning app cache sizes…");
+        final int requestId = ++scanGeneration;
+        statusText.setText("Scanning app cache sizes in the background…");
+        countText.setText("The screen remains available while Android reports storage statistics.");
         refreshButton.setEnabled(false);
 
-        StorageStatsManager statsManager = (StorageStatsManager) getSystemService(STORAGE_STATS_SERVICE);
-        List<CacheApp> ranked = new ArrayList<>();
+        scanExecutor.execute(() -> {
+            List<CacheApp> ranked = new ArrayList<>();
+            String scanError = null;
+            StorageStatsManager statsManager =
+                    (StorageStatsManager) getSystemService(STORAGE_STATS_SERVICE);
 
-        if (statsManager != null) {
-            List<ApplicationInfo> installed;
-            try {
-                installed = pm.getInstalledApplications(PackageManager.GET_META_DATA);
-            } catch (Exception e) {
-                installed = Collections.emptyList();
-            }
-
-            for (ApplicationInfo info : installed) {
-                if (info.packageName.equals(getPackageName())) continue;
-                Intent launchIntent = pm.getLaunchIntentForPackage(info.packageName);
-                if (launchIntent == null) continue;
-
+            if (statsManager == null) {
+                scanError = "Android storage statistics are unavailable on this device.";
+            } else {
+                List<ApplicationInfo> installed;
                 try {
-                    StorageStats stats = statsManager.queryStatsForPackage(
-                            (info.storageUuid != null ? info.storageUuid : StorageManager.UUID_DEFAULT),
-                            info.packageName,
-                            UserHandle.getUserHandleForUid(info.uid));
-                    // Use the package's assigned storage volume, matching Android's per-app storage lookup.
-                    // getCacheBytes() already includes external cache where Android accounts for it;
-                    // do not add getExternalCacheBytes(), which would double-count that portion.
-                    long cacheBytes = stats.getCacheBytes();
-                    if (cacheBytes <= 0) continue;
+                    installed = pm.getInstalledApplications(PackageManager.GET_META_DATA);
+                } catch (Exception e) {
+                    installed = Collections.emptyList();
+                    scanError = "Android did not allow the installed-app list to be read.";
+                }
 
-                    String label;
+                for (ApplicationInfo info : installed) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    if (info.packageName.equals(getPackageName())) continue;
+
+                    Intent launchIntent;
                     try {
-                        label = pm.getApplicationLabel(info).toString();
-                    } catch (Exception e) {
-                        label = info.packageName;
+                        launchIntent = pm.getLaunchIntentForPackage(info.packageName);
+                    } catch (Exception ignored) {
+                        continue;
                     }
-                    ranked.add(new CacheApp(info, label, cacheBytes));
-                } catch (Exception ignored) {
-                    // Android may deny or hide individual package statistics.
+                    if (launchIntent == null) continue;
+
+                    try {
+                        StorageStats stats = statsManager.queryStatsForPackage(
+                                (info.storageUuid != null ? info.storageUuid : StorageManager.UUID_DEFAULT),
+                                info.packageName,
+                                UserHandle.getUserHandleForUid(info.uid));
+                        // Use the package's assigned storage volume, matching Android's per-app storage lookup.
+                        // getCacheBytes() already includes external cache where Android accounts for it;
+                        // do not add getExternalCacheBytes(), which would double-count that portion.
+                        long cacheBytes = stats.getCacheBytes();
+                        if (cacheBytes <= 0) continue;
+
+                        String label;
+                        try {
+                            label = pm.getApplicationLabel(info).toString();
+                        } catch (Exception e) {
+                            label = info.packageName;
+                        }
+                        ranked.add(new CacheApp(info, label, cacheBytes));
+                    } catch (Exception ignored) {
+                        // Android may deny or hide individual package statistics.
+                    }
                 }
             }
-        }
 
-        Collections.sort(ranked, new Comparator<CacheApp>() {
-            @Override
-            public int compare(CacheApp a, CacheApp b) {
-                return Long.compare(b.cacheBytes, a.cacheBytes);
-            }
+            Collections.sort(ranked, new Comparator<CacheApp>() {
+                @Override
+                public int compare(CacheApp a, CacheApp b) {
+                    return Long.compare(b.cacheBytes, a.cacheBytes);
+                }
+            });
+
+            final List<CacheApp> result = ranked;
+            final String error = scanError;
+            mainHandler.post(() -> {
+                if (requestId != scanGeneration || isFinishing() || isDestroyed()) return;
+                renderCacheRankings(result, error);
+            });
         });
+    }
+
+    private void renderCacheRankings(List<CacheApp> ranked, String scanError) {
+        resultsList.removeAllViews();
+
+        if (scanError != null && ranked.isEmpty()) {
+            statusText.setText(scanError);
+            countText.setText("No cache rankings available.");
+            TextView empty = text("You can try refreshing again. Storage Cleaner does not estimate missing values.", 14, false);
+            empty.setPadding(dp(8), dp(14), dp(8), dp(14));
+            resultsList.addView(empty);
+            refreshButton.setEnabled(true);
+            return;
+        }
 
         int total = ranked.size();
         int shown = Math.min(TOP_LIMIT, total);

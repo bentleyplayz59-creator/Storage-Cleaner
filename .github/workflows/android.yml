@@ -14,14 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Suppress workflow annotations
-        shell: bash
-        run: echo "::stop-commands::storage_cleaner_no_annotations"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
@@ -30,6 +26,7 @@ jobs:
         shell: bash
         run: |
           curl -fsSL https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gradle-8.11.1/bin" >> "$GITHUB_PATH"
 
@@ -45,7 +42,7 @@ jobs:
       - name: Generate Storage Cleaner launcher logo with Pillow
         shell: bash
         run: |
-          python3 -m pip install --user Pillow
+          python3 -m pip install --user "Pillow==11.3.0"
           python3 - <<'PY'
           from pathlib import Path
           from PIL import Image, ImageDraw, ImageFilter
@@ -129,14 +126,16 @@ jobs:
           test -n "$KEYSTORE_BASE64"
           mkdir -p "$RUNNER_TEMP/signing"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/signing/release.jks"
-          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/signing/release.jks" >> "$GITHUB_ENV"
-          echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "Signing keystore restored for the build step only."
 
       - name: Build signed release APK (capture diagnostics)
         id: gradle_build
         shell: bash
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/signing/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           LOG_FILE="$RUNNER_TEMP/gradle-build.log"
           mkdir -p build/diagnostics
@@ -172,9 +171,14 @@ jobs:
           PY
           test "$BUILD_STATUS" -eq 0
 
+      - name: Remove temporary signing key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/signing/release.jks"
+
       - name: Upload Gradle diagnostics
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: Storage-Cleaner-Gradle-Diagnostics
           path: build/diagnostics/gradle-build.log
@@ -189,7 +193,7 @@ jobs:
 
       - name: Publish rolling latest APK release
         if: success() && github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: latest
           name: Storage Cleaner — Latest APK
@@ -221,7 +225,3 @@ jobs:
           fail_on_unmatched_files: true
           files: app/build/outputs/apk/release/app-release.apk
 
-      - name: Re-enable workflow commands
-        if: always()
-        shell: bash
-        run: echo "::storage_cleaner_no_annotations::"
