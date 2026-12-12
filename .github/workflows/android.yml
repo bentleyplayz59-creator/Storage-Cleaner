@@ -15,15 +15,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
       - name: Set up Java
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.9.4'
+
       - name: Install Android SDK components
         run: |
           SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
@@ -32,6 +35,7 @@ jobs:
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null
           "$SDKMANAGER" "platforms;android-35" "build-tools;37.0.0"
+
       - name: Restore Android signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -46,21 +50,94 @@ jobs:
           echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
           echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-      - name: Build signed release APK
-        run: gradle --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Build signed release APK (capture diagnostics)
+        id: gradle_build
+        shell: bash
+        run: |
+          LOG_FILE="$RUNNER_TEMP/gradle-build.log"
+          mkdir -p build/diagnostics
+          set +e
+          gradle --no-daemon --console=plain --stacktrace --info :app:assembleRelease > "$LOG_FILE" 2>&1
+          BUILD_STATUS=$?
+          set -e
+
+          cp "$LOG_FILE" build/diagnostics/gradle-build.log
+          cat "$LOG_FILE"
+
+          python3 - "$LOG_FILE" "$BUILD_STATUS" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          log_path = pathlib.Path(sys.argv[1])
+          status = int(sys.argv[2])
+          summary_path = pathlib.Path(sys.argv[3])
+          lines = log_path.read_text(errors="replace").splitlines()
+
+          if status == 0:
+              summary = ["## Gradle build diagnostics", "", "Release APK build succeeded."]
+              selected = []
+          else:
+              patterns = re.compile(
+                  r"(^FAILURE:|What went wrong:|Execution failed for task|"
+                  r"Could not |Could not resolve|Could not find|"
+                  r"(^|\\s)(error:|e: )|Exception|Caused by:|"
+                  r"^\\s*> |^\\s* symbol:|^\\s* location:)",
+                  re.IGNORECASE,
+              )
+              selected = [line for line in lines if patterns.search(line)]
+              if not selected:
+                  selected = lines[-80:]
+              selected = selected[-60:]
+              summary = [
+                  "## Gradle build diagnostics",
+                  "",
+                  f"Release APK build failed with Gradle process status `{status}`.",
+                  "",
+                  "### Error context",
+                  "```text",
+                  *lines[-300:],
+                  "```",
+              ]
+
+          with summary_path.open("a", encoding="utf-8") as out:
+              out.write("\\n".join(summary) + "\\n")
+
+          for line in selected:
+              safe = line.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+              print(f"::error title=Gradle build diagnostic::{safe}")
+          print(f"::notice title=Gradle diagnostic capture::Full Gradle output saved as build/diagnostics/gradle-build.log; process status {status}.")
+          PY
+
+          test "$BUILD_STATUS" -eq 0
+
+      - name: Upload Gradle diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Storage-Cleaner-Gradle-Diagnostics
+          path: build/diagnostics/gradle-build.log
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Verify APK
+        if: success()
         run: |
           test -s app/build/outputs/apk/release/app-release.apk
           ls -lh app/build/outputs/apk/release/app-release.apk
+
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v7
         with:
           name: Storage-Cleaner-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
       - name: Publish GitHub Release for version tags
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: success() && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           files: app/build/outputs/apk/release/app-release.apk
