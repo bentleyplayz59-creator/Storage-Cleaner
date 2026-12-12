@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.Process;
 import android.os.UserHandle;
 import android.os.storage.StorageManager;
+import android.text.format.Formatter;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -201,9 +202,12 @@ public class MainActivity extends Activity {
 
                 try {
                     StorageStats stats = statsManager.queryStatsForPackage(
-                            StorageManager.UUID_DEFAULT,
+                            (info.storageUuid != null ? info.storageUuid : StorageManager.UUID_DEFAULT),
                             info.packageName,
                             UserHandle.getUserHandleForUid(info.uid));
+                    // Use the package's assigned storage volume, matching Android's per-app storage lookup.
+                    // getCacheBytes() already includes external cache where Android accounts for it;
+                    // do not add getExternalCacheBytes(), which would double-count that portion.
                     long cacheBytes = stats.getCacheBytes();
                     if (cacheBytes <= 0) continue;
 
@@ -284,15 +288,8 @@ public class MainActivity extends Activity {
     }
 
     private String formatBytes(long bytes) {
-        if (bytes < 1024) return bytes + " B";
-        double value = bytes;
-        String[] units = {"KB", "MB", "GB", "TB"};
-        int unit = -1;
-        do {
-            value /= 1024.0;
-            unit++;
-        } while (value >= 1024 && unit < units.length - 1);
-        return String.format(Locale.getDefault(), "%.1f %s", value, units[unit]);
+        // Use Android's own file-size formatter so units and rounding follow system UI conventions.
+        return Formatter.formatFileSize(this, bytes);
     }
 
     private void openAppDetails(String packageName) {
